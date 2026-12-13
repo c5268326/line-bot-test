@@ -82,12 +82,20 @@ def main():
     added = 0
     for d in holes:
         day = datetime.strptime(d, "%Y-%m-%d").date()
-        snap = U.snapshot(day)
+        # snapshot() 請求失敗時拋 FetchFailed(不是回 None)。沒接住的話整支
+        # 程式以 exit 1 結束,後面的籌碼、提交、同步 gh-pages 全部不會跑 ——
+        # 2026-12-01 早上那一趟就是這樣失敗的。這天維持原狀,下一趟排程會再補。
+        try:
+            snap = U.snapshot(day)
+        except U.FetchFailed as e:
+            print(f"  {d} ✗ {e} —— 這次抓不到,這天維持原狀,下一趟排程再補",
+                  flush=True)
+            time.sleep(U.TWSE_PACE)
+            continue
         time.sleep(U.TWSE_PACE)
         if not snap:
-            # 這裡要講清楚:抓不到不等於那天沒開市。
-            print(f"  {d} ✗ 抓不到 —— 不確定是非交易日還是請求失敗,這天維持原狀",
-                  flush=True)
+            # snapshot 回 None 代表證交所說那天沒有資料(stat 不是 OK)。
+            print(f"  {d} ✗ 證交所沒有這天的資料,這天維持原狀", flush=True)
             continue
         n = 0
         for s in doc["stocks"]:
