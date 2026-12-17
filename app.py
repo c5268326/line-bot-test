@@ -25,10 +25,12 @@ CHANNEL_SECRET = os.environ.get(
 line_bot_api = LineBotApi(CHANNEL_ACCESS_TOKEN)
 handler = WebhookHandler(CHANNEL_SECRET)
 
-GITHUB_RAW_BASE = "https://raw.githubusercontent.com/c5268326/line-bot-test/main/images"
+# 區域圖片由這個服務自己提供(/images/...),不再從 GitHub 公開網址抓,
+# 這樣 repo 改成不公開後圖片仍然看得到。
+IMAGES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "images")
 
 REGION_IMAGES = {
-    "全國": f"{GITHUB_RAW_BASE}/national.png",
+    "全國": "national.png",
 }
 
 # 業展處主管代稱。
@@ -768,6 +770,22 @@ def index():
     return "LINE Bot is running."
 
 
+@app.route("/images/<path:filename>", methods=["GET"])
+def region_image(filename):
+    """區域業績圖片,給 LINE 回覆圖片時使用"""
+    return send_from_directory(IMAGES_DIR, filename)
+
+
+def _image_url(filename):
+    """組出圖片的公開網址。LINE 規定圖片要用 https。
+    可用環境變數 PUBLIC_BASE_URL 指定(例如 https://xxx.onrender.com),
+    沒設定就用這次 webhook 請求的主機名稱。"""
+    base = (os.environ.get("PUBLIC_BASE_URL") or "").strip().rstrip("/")
+    if not base:
+        base = f"https://{request.host}"
+    return f"{base}/images/{filename}"
+
+
 # ---------------------------------------------------------------------
 # 台股訊號檢測站(docs/ 目錄下的靜態網頁)
 # 讓現有的 Render 服務直接把這個頁面發布出去,不必另外架站。
@@ -972,7 +990,7 @@ def handle_message(event):
             build_region_detail_flex(text)
         )
     elif text in REGION_IMAGES:
-        url = REGION_IMAGES[text]
+        url = _image_url(REGION_IMAGES[text])
         line_bot_api.reply_message(
             event.reply_token,
             ImageSendMessage(
